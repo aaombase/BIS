@@ -13,6 +13,7 @@
  */
 
 const { spawn }  = require("child_process");
+const { randomUUID } = require("crypto");
 const path       = require("path");
 const readline   = require("readline");
 const { EventEmitter } = require("events");
@@ -32,7 +33,7 @@ class PythonRetriever extends EventEmitter {
     this._ready   = false;
     this._error   = null;
     this._queue   = [];   // requests queued before ready: [{query,top_n,resolve,reject,timer}]
-    this._pending = [];   // in-flight requests sent to Python: [{resolve,reject,timer}]
+    this._pending = new Map(); // request_id -> in-flight request
     this._start();
   }
 
@@ -70,12 +71,12 @@ class PythonRetriever extends EventEmitter {
       this._proc  = null;
       this._rl    = null;
       // Reject anything still in flight
-      for (const p of [...this._queue, ...this._pending]) {
+      for (const p of [...this._queue, ...this._pending.values()]) {
         clearTimeout(p.timer);
         p.reject(new Error("Python retriever restarted unexpectedly."));
       }
       this._queue.length   = 0;
-      this._pending.length = 0;
+      this._pending.clear();
     });
 
     this._proc.on("error", (err) => {
@@ -118,9 +119,12 @@ class PythonRetriever extends EventEmitter {
       return;
     }
 
-    // ── Query response — FIFO ──
-    const item = this._pending.shift();
+    // Match each response to its request. A timed-out request may still finish
+    // inside Python; FIFO shifting would otherwise assign that late result to
+    // the next caller.
+    const item = this._pending.get(msg.request_id);
     if (!item) return;
+    this._pending.delete(msg.request_id);
     clearTimeout(item.timer);
 
     if (msg.error) {
@@ -136,7 +140,7 @@ class PythonRetriever extends EventEmitter {
   _send(item) {
     if (!this._proc || this._proc.killed) return;
     this._proc.stdin.write(
-      JSON.stringify({ query: item.query, top_n: item.top_n }) + "\n"
+      JSON.stringify({ request_id: item.request_id, query: item.query, top_n: item.top_n }) + "\n"
     );
   }
 
@@ -155,20 +159,19 @@ class PythonRetriever extends EventEmitter {
       }
 
       const timeoutMs = this._ready ? QUERY_TIMEOUT_MS : BOOT_TIMEOUT_MS;
-      const item = { query, top_n: topN, resolve, reject, timer: null };
+      const item = { request_id: randomUUID(), query, top_n: topN, resolve, reject, timer: null };
 
       item.timer = setTimeout(() => {
         // Remove from whichever queue it's in
         let idx = this._queue.indexOf(item);
         if (idx !== -1) this._queue.splice(idx, 1);
-        idx = this._pending.indexOf(item);
-        if (idx !== -1) this._pending.splice(idx, 1);
+        this._pending.delete(item.request_id);
         reject(new Error(`Retriever timed out after ${timeoutMs}ms`));
       }, timeoutMs);
 
       if (this._ready) {
         // Send immediately and wait for response
-        this._pending.push(item);
+        this._pending.set(item.request_id, item);
         this._send(item);
       } else {
         // Queue until daemon signals ready

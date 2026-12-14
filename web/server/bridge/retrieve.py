@@ -41,12 +41,13 @@ def main():
             continue
         try:
             req = json.loads(raw_line)
+            request_id = req.get("request_id")
             query = req.get("query", "")
             top_n = int(req.get("top_n", 5))
             results, latency = retriever.retrieve(query, top_n=top_n)
-            response = {"results": results, "latency_seconds": round(latency, 4)}
+            response = {"request_id": request_id, "results": results, "latency_seconds": round(latency, 4)}
         except Exception as exc:
-            response = {"error": str(exc)}
+            response = {"request_id": req.get("request_id") if isinstance(req, dict) else None, "error": str(exc)}
 
         sys.stdout.write(json.dumps(response) + "\n")
         sys.stdout.flush()
