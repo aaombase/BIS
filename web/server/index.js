@@ -169,12 +169,13 @@ app.get("/api/stats", (req, res) => {
 /**
  * Input:  { query: string, top_n?: number, rewrite?: boolean }
  * Flow:
- *   1. Optionally rewrite query with LLM (parallel, non-blocking on failure)
- *   2. Call Python inference.py via bridge (retrieval logic untouched)
- *   3. Enrich each result with LLM explanation (Promise.allSettled — no blocking)
- *   4. Return standards + explanations + timing breakdown
+ *   1. Optionally refine the query with Groq when explicitly requested.
+ *   2. Run hybrid FAISS + BM25 retrieval through the persistent Python bridge.
+ *   3. Attach stored standard metadata without additional LLM calls.
+ *   4. Return ranked source standards and retrieval timing.
  *
- * Output: { standards, latency: { retrieval_ms, llm_ms, total_ms } }
+ * Grounded LLM answers are handled separately by /api/ask and /api/chat.
+ * Output: { standards, latency: { retrieval_ms, python_ms, total_ms } }
  */
 app.post("/api/recommend", async (req, res) => {
   const validation = validateRecommendationInput(req.body);
