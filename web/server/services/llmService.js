@@ -14,6 +14,7 @@
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "llama-3.1-8b-instant";
+const GROQ_TIMEOUT_MS = 15_000;
 
 // ── Core fetch wrapper ──────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ async function _groqCall({ systemPrompt, userMessage, maxTokens = 256, temperatu
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
     },
+    signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
     body: JSON.stringify({
       model: MODEL,
       messages: [

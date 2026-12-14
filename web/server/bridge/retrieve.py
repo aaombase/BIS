@@ -1,55 +1,52 @@
 """
-Persistent retrieval daemon.
-Loads the index ONCE on startup, then reads newline-delimited JSON requests
-from stdin and writes newline-delimited JSON responses to stdout forever.
-
-Protocol (one line each direction):
-  <- {"query": "...", "top_n": 5}
-  -> {"results": [...], "latency_seconds": 0.15}
-  -> {"error": "..."}          (on failure — process stays alive)
-
-inference.py is imported as a module — zero lines of it are modified.
+Persistent newline-delimited JSON bridge for the BIS hybrid retriever.
+Each request and response carries a request_id so Node can correlate results
+even when a caller times out while Python is still processing its query.
 """
-import sys
 import json
 import os
+import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
-sys.path.insert(0, os.path.join(ROOT, "src"))
-os.chdir(ROOT)
 
-import inference  # noqa: E402
+
+def handle_request(raw_line, retriever):
+    request_id = None
+    try:
+        request = json.loads(raw_line)
+        if not isinstance(request, dict):
+            raise ValueError("Request must be a JSON object.")
+        request_id = request.get("request_id")
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError("request_id is required.")
+        query = request.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string.")
+        top_n = request.get("top_n", 5)
+        if isinstance(top_n, bool) or not isinstance(top_n, int) or not 1 <= top_n <= 10:
+            raise ValueError("top_n must be an integer between 1 and 10.")
+        results, latency = retriever.retrieve(query.strip(), top_n=top_n)
+        return {"request_id": request_id, "results": results, "latency_seconds": round(latency, 4)}
+    except Exception as exc:
+        return {"request_id": request_id, "error": str(exc)}
+
 
 def main():
-    # Load once — this is the expensive step (~18s cold, ~0s warm)
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    os.chdir(ROOT)
+    import inference
+
     try:
         _, retriever = inference.load_or_build(force_rebuild=False)
     except Exception as exc:
-        # Fatal: can't serve anything
-        sys.stdout.write(json.dumps({"error": f"Init failed: {exc}"}) + "\n")
-        sys.stdout.flush()
+        print(json.dumps({"error": f"Init failed: {exc}"}), flush=True)
         sys.exit(1)
 
-    # Signal to Node that we're ready
-    sys.stdout.write(json.dumps({"ready": True}) + "\n")
-    sys.stdout.flush()
-
-    # Serve requests forever
+    print(json.dumps({"ready": True}), flush=True)
     for raw_line in sys.stdin:
-        raw_line = raw_line.strip()
-        if not raw_line:
-            continue
-        try:
-            req = json.loads(raw_line)
-            query = req.get("query", "")
-            top_n = int(req.get("top_n", 5))
-            results, latency = retriever.retrieve(query, top_n=top_n)
-            response = {"results": results, "latency_seconds": round(latency, 4)}
-        except Exception as exc:
-            response = {"error": str(exc)}
+        if raw_line.strip():
+            print(json.dumps(handle_request(raw_line, retriever)), flush=True)
 
-        sys.stdout.write(json.dumps(response) + "\n")
-        sys.stdout.flush()
 
 if __name__ == "__main__":
     main()

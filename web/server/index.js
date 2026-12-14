@@ -7,6 +7,7 @@ const fs      = require("fs");
 
 const { generateExplanation, answerQuestion, rewriteQuery } = require("./services/llmService");
 const { retrieve } = require("./services/retrieverService");
+const { validateRecommendationInput } = require("./utils/requestValidation");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -21,7 +22,7 @@ if (!process.env.GROQ_API_KEY) {
 }
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "16kb" }));
 
 // ── Load data ───────────────────────────────────────────────────────────────
 
@@ -175,14 +176,9 @@ app.get("/api/stats", (req, res) => {
  * Output: { standards, latency: { retrieval_ms, llm_ms, total_ms } }
  */
 app.post("/api/recommend", async (req, res) => {
-  const { query, top_n = 5, rewrite = false } = req.body;
-
-  if (!query || typeof query !== "string" || !query.trim()) {
-    return res.status(400).json({ error: "query is required." });
-  }
-  if (query.length > 500) {
-    return res.status(400).json({ error: "query must be 500 characters or fewer." });
-  }
+  const validation = validateRecommendationInput(req.body);
+  if (validation.error) return res.status(400).json({ error: validation.error });
+  const { query, top_n, rewrite } = validation.value;
 
   const t0 = Date.now();
 
