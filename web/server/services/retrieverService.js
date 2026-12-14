@@ -24,6 +24,7 @@ const PYTHON  = process.env.PYTHON_BIN || "python";
 
 const BOOT_TIMEOUT_MS  = 90_000;   // Python cold-start budget
 const QUERY_TIMEOUT_MS = 10_000;   // per-query budget once warm
+const MAX_IN_FLIGHT = 64;
 
 class PythonRetriever extends EventEmitter {
   constructor() {
@@ -138,10 +139,22 @@ class PythonRetriever extends EventEmitter {
   }
 
   _send(item) {
-    if (!this._proc || this._proc.killed) return;
+    if (!this._proc || this._proc.killed || !this._proc.stdin.writable) {
+      this._failItem(item, new Error("Python retriever is not writable."));
+      return;
+    }
     this._proc.stdin.write(
-      JSON.stringify({ request_id: item.request_id, query: item.query, top_n: item.top_n }) + "\n"
+      JSON.stringify({ request_id: item.request_id, query: item.query, top_n: item.top_n }) + "\n",
+      (err) => { if (err) this._failItem(item, err); }
     );
+  }
+
+  _failItem(item, error) {
+    clearTimeout(item.timer);
+    const queuedIndex = this._queue.indexOf(item);
+    if (queuedIndex !== -1) this._queue.splice(queuedIndex, 1);
+    this._pending.delete(item.request_id);
+    item.reject(error);
   }
 
   /**
@@ -156,6 +169,10 @@ class PythonRetriever extends EventEmitter {
     return new Promise((resolve, reject) => {
       if (this._error) {
         return reject(new Error(this._error));
+      }
+
+      if (this._queue.length + this._pending.size >= MAX_IN_FLIGHT) {
+        return reject(new Error("Retriever is busy. Please retry shortly."));
       }
 
       const timeoutMs = this._ready ? QUERY_TIMEOUT_MS : BOOT_TIMEOUT_MS;
