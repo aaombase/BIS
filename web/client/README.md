@@ -1,16 +1,36 @@
-# React + Vite
+# BIS SP-21 Web Client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite frontend for searching and exploring Indian building-material standards from BIS SP-21:2005.
 
-Currently, two official plugins are available:
+The interface includes:
+- Home page with corpus statistics and material categories.
+- Catalogue search with category filters and pagination.
+- Hybrid RAG recommendation search with ranked standards and retrieval timing.
+- Full standard details and grounded question answering.
+- About and category pages.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The recommendation UI is retrieval-first: results are displayed as soon as FAISS + BM25 retrieval completes. It does not wait for a separate LLM explanation request for every result. AI question answering remains available when a standard is opened.
 
-## React Compiler
+There is no login, user-account or authentication flow in this app.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run locally
 
-## Expanding the ESLint configuration
+Start the Express/Python API first by following [the server setup guide](../server/README.md). Then run:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm install
+npm run dev
+```
+
+Vite normally serves the client at `http://localhost:5173` and proxies `/api` requests to the backend at `http://localhost:5000`.
+
+## Quality checks
+
+```bash
+npm run lint
+npm run build
+```
+
+## Configuration
+
+The API base path is `/api`. For local development, `vite.config.js` proxies that path to the Express server. The Groq API key belongs only in the backend environment file; it is never configured in the browser client.
