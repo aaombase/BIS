@@ -78,7 +78,17 @@
   color: var(--ink-48);
   font-weight: 400;
 }
+.rec-actions { display: flex; align-items: center; gap: 10px; }
 .rec-submit { padding: 11px 28px; }
+.btn-secondary.rec-cancel {
+  padding: 10px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  color: var(--ink-80);
+  background: transparent;
+  cursor: pointer;
+}
+.btn-secondary.rec-cancel:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Example queries */
 .example-queries { margin-top: 32px; }
@@ -99,22 +109,24 @@
 
 /* Loading */
 .results-section { padding: 48px 0 64px; min-height: 40vh; }
-.loading-state { padding: 48px 0; }
-.loading-steps { display: flex; flex-direction: column; gap: 16px; max-width: 480px; }
-.loading-step {
+.search-progress {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 15px;
+  gap: 10px;
+  padding: 18px 0;
   color: var(--ink-80);
-  animation: fadeInUp .3s ease forwards;
+  font-size: 14px;
 }
-.loading-step--delay { animation-delay: .6s; opacity: 0; }
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+.search-progress-note { color: var(--ink-48); font-size: 12px; }
+.results-empty {
+  padding: 42px 20px;
+  text-align: center;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--r-lg);
+  color: var(--ink-48);
 }
-.loading-step-icon { font-size: 20px; width: 28px; text-align: center; }
+.results-empty h3 { color: var(--ink); margin-bottom: 6px; font-size: 18px; }
+.results-empty p { font-size: 14px; }
 .spin-icon {
   display: inline-block;
   animation: spin .8s linear infinite;
@@ -242,7 +254,7 @@
 }
 
 /* AI explanation block */
-.rec-card-explanation {
+.rec-card-summary {
   display: flex;
   gap: 10px;
   background: linear-gradient(135deg, rgba(212,83,10,0.04), rgba(26,34,48,0.03));
@@ -251,7 +263,15 @@
   padding: 12px 14px;
   margin-bottom: 10px;
 }
-.explanation-icon { color: var(--accent); font-size: 13px; flex-shrink: 0; margin-top: 2px; }
+.summary-label {
+  display: block;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
 .explanation-text { font-size: 14px; line-height: 1.6; color: var(--ink-80); margin: 0; }
 
 .card-keywords { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -302,6 +322,7 @@
   .rec-card-rank { width: 32px; height: 32px; font-size: 15px; }
   .rec-card-arrow { display: none; }
   .rec-options-row { flex-direction: column; align-items: flex-start; }
-  .rec-submit { width: 100%; justify-content: center; }
+  .rec-actions { width: 100%; }
+  .rec-actions .rec-submit { flex: 1; justify-content: center; }
   .example-chips { flex-direction: column; }
 }
