@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { askQuestion } from "../api/standards";
 import "./StandardModal.css";
 
-export default function StandardModal({ standard, onClose }) {
+export default function StandardModal({ standard, loading = false, loadError = null, onClose }) {
   const modalRef = useRef(null);
   const closeBtnRef = useRef(null);
   const inputRef = useRef(null);
@@ -90,6 +90,8 @@ export default function StandardModal({ standard, onClose }) {
 
         {/* Standard detail */}
         <div className="modal-body">
+          {loading && <p className="modal-load-state" role="status">Loading full standard details…</p>}
+          {loadError && <p className="chat-error" role="alert">{loadError}</p>}
           {standard.summary && (
             <div className="modal-section">
               <p className="modal-section-title">Summary</p>

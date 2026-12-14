@@ -8,6 +8,7 @@ async function safeFetch(url, options = {}) {
   try {
     res = await fetch(url, options);
   } catch (networkErr) {
+    if (networkErr.name === "AbortError") throw networkErr;
     throw new Error(`Network error — is the server running? (${networkErr.message})`);
   }
 
@@ -38,8 +39,8 @@ export async function fetchStandards({ q = "", category = "", page = 1, limit = 
   return safeFetch(`${BASE}/standards?${params}`);
 }
 
-export async function fetchStandard(id) {
-  return safeFetch(`${BASE}/standards/${encodeURIComponent(id)}`);
+export async function fetchStandard(id, { signal } = {}) {
+  return safeFetch(`${BASE}/standards/${encodeURIComponent(id)}`, { signal });
 }
 
 export async function fetchCategories() {
@@ -59,11 +60,12 @@ export async function askQuestion({ standard_id, question }) {
 }
 
 // POST /api/recommend — hybrid retrieval + LLM explanations
-export async function recommend({ query, top_n = 5, rewrite = false } = {}) {
+export async function recommend({ query, top_n = 5, rewrite = false, signal } = {}) {
   return safeFetch(`${BASE}/recommend`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query, top_n, rewrite }),
+    signal,
   });
 }
 

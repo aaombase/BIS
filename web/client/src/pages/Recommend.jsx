@@ -1,59 +1,130 @@
-import { useState, useRef } from "react";
-import { recommend } from "../api/standards";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { fetchStandard, recommend } from "../api/standards";
 import StandardModal from "../components/StandardModal";
 import "./Recommend.css";
 
+const EXAMPLE_QUERIES = [
+  "Requirements for ordinary portland cement 33 grade",
+  "Specifications for structural steel in buildings",
+  "Standards for pipes and fittings in plumbing",
+  "Timber used in construction",
+];
+
 export default function Recommend() {
-  const [query, setQuery]         = useState("");
-  const [rewrite, setRewrite]     = useState(false);
-  const [results, setResults]     = useState(null);
-  const [loading, setLoading]     = useState(false);
-  const [error, setError]         = useState(null);
-  const [selected, setSelected]   = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = useRef(searchParams.get("q") || "");
+  const [query, setQuery] = useState(initialQuery.current);
+  const [rewrite, setRewrite] = useState(false);
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
   const inputRef = useRef(null);
+  const searchController = useRef(null);
+  const detailController = useRef(null);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const q = query.trim();
-    if (!q || loading) return;
+  useEffect(() => () => {
+    searchController.current?.abort();
+    detailController.current?.abort();
+  }, []);
 
+  const runSearch = useCallback(async (value, rewriteEnabled = rewrite) => {
+    const cleanQuery = value.trim();
+    if (!cleanQuery) return;
+
+    searchController.current?.abort();
+    const controller = new AbortController();
+    searchController.current = controller;
     setLoading(true);
     setError(null);
-    setResults(null);
 
     try {
-      const data = await recommend({ query: q, top_n: 5, rewrite });
-      setResults(data);
-    } catch (err) {
-      setError(err.message || "Something went wrong. Is the server running?");
+      const data = await recommend({
+        query: cleanQuery,
+        top_n: 5,
+        rewrite: rewriteEnabled,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setResults(data);
+        setSearchParams({ q: cleanQuery }, { replace: true });
+      }
+    } catch (requestError) {
+      if (requestError.name !== "AbortError") {
+        setError(requestError.message || "Search failed. Please try again.");
+      }
     } finally {
-      setLoading(false);
+      if (searchController.current === controller) {
+        searchController.current = null;
+        setLoading(false);
+      }
+    }
+  }, [rewrite, setSearchParams]);
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    void runSearch(query);
+  };
+
+  const cancelSearch = () => searchController.current?.abort();
+
+  useEffect(() => {
+    const initial = initialQuery.current.trim();
+    if (!initial) return;
+    initialQuery.current = "";
+    void runSearch(initial, false);
+  }, [runSearch]);
+
+  const openStandard = async (standard) => {
+    detailController.current?.abort();
+    const controller = new AbortController();
+    detailController.current = controller;
+    setSelected({ ...standard, key_sections: standard.key_sections || {} });
+    setDetailLoading(true);
+    setDetailError(null);
+
+    try {
+      const fullStandard = await fetchStandard(standard.standard_id, {
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) setSelected(fullStandard);
+    } catch (requestError) {
+      if (requestError.name !== "AbortError") {
+        setDetailError("Full standard details could not be loaded. The ranked result is still available.");
+      }
+    } finally {
+      if (detailController.current === controller) {
+        detailController.current = null;
+        setDetailLoading(false);
+      }
     }
   };
 
-  const EXAMPLE_QUERIES = [
-    "Requirements for ordinary portland cement 33 grade",
-    "Specifications for structural steel in buildings",
-    "Standards for pipes and fittings in plumbing",
-    "Timber used in construction",
-  ];
+  const closeStandard = useCallback(() => {
+    detailController.current?.abort();
+    detailController.current = null;
+    setDetailLoading(false);
+    setDetailError(null);
+    setSelected(null);
+  }, []);
 
   return (
     <main className="recommend-page">
-      {/* Header tile */}
       <section className="tile tile-dark rec-hero" aria-labelledby="rec-heading">
         <div className="tile-inner tile-center">
-          <p className="tile-eyebrow">Hybrid Retrieval · AI Explanation</p>
-          <h1 className="hero-display" id="rec-heading">Find & Understand Standards</h1>
+          <p className="tile-eyebrow">Hybrid RAG · FAISS + BM25</p>
+          <h1 className="hero-display" id="rec-heading">Find the Right Standard</h1>
           <p className="lead">
-            Ask a natural language question — the system retrieves the most relevant
-            IS standards using dense + sparse search, then explains each in plain English.
+            Search building-material standards in natural language. Open a source to inspect
+            its sections or ask a question grounded in the standard's text.
           </p>
         </div>
       </section>
 
-      {/* Search tile */}
-      <section className="tile tile-parchment" aria-label="Recommendation search">
+      <section className="tile tile-parchment" aria-label="RAG recommendation search">
         <div className="tile-inner">
           <form onSubmit={handleSubmit} role="search" aria-label="Recommend standards">
             <div className="rec-search-wrap">
@@ -61,57 +132,74 @@ export default function Recommend() {
               <input
                 ref={inputRef}
                 className="rec-search-input"
-                type="text"
+                type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(event) => setQuery(event.target.value)}
                 placeholder="e.g. What standard covers tensile strength of structural steel?"
                 aria-label="Search query"
                 maxLength={500}
-                disabled={loading}
               />
               {query && !loading && (
                 <button
                   type="button"
                   className="rec-clear"
-                  onClick={() => { setQuery(""); setResults(null); inputRef.current?.focus(); }}
-                  aria-label="Clear"
-                >✕</button>
+                  onClick={() => {
+                    setQuery("");
+                    setResults(null);
+                    setError(null);
+                    setSearchParams({}, { replace: true });
+                    inputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                >
+                  ✕
+                </button>
               )}
             </div>
 
             <div className="rec-options-row">
-              <label className="rewrite-toggle" title="Let the AI rephrase your query into precise IS keywords before searching">
+              <label className="rewrite-toggle" title="Optional query refinement adds an LLM request">
                 <input
                   type="checkbox"
                   checked={rewrite}
-                  onChange={(e) => setRewrite(e.target.checked)}
+                  onChange={(event) => setRewrite(event.target.checked)}
                   disabled={loading}
                 />
-                <span>Smart query rewrite</span>
-                <span className="rewrite-hint">AI refines your query before searching</span>
+                <span>Refine query with AI</span>
+                <span className="rewrite-hint">Optional · adds an LLM round trip</span>
               </label>
-              <button
-                className="btn-primary rec-submit"
-                type="submit"
-                disabled={!query.trim() || loading}
-              >
-                {loading ? <><SpinIcon /> Searching…</> : "Find Standards"}
-              </button>
+              <div className="rec-actions">
+                {loading && (
+                  <button className="btn-secondary rec-cancel" type="button" onClick={cancelSearch}>
+                    Cancel
+                  </button>
+                )}
+                <button
+                  className="btn-primary rec-submit"
+                  type="submit"
+                  disabled={!query.trim() || loading}
+                >
+                  {loading ? <><SpinIcon /> Searching…</> : "Find Standards"}
+                </button>
+              </div>
             </div>
           </form>
 
-          {/* Example queries */}
           {!results && !loading && (
             <div className="example-queries" aria-label="Example queries">
               <p className="example-label">Try an example:</p>
               <div className="example-chips">
-                {EXAMPLE_QUERIES.map((q) => (
+                {EXAMPLE_QUERIES.map((example) => (
                   <button
-                    key={q}
+                    key={example}
                     className="example-chip"
-                    onClick={() => { setQuery(q); setTimeout(() => inputRef.current?.focus(), 50); }}
+                    type="button"
+                    onClick={() => {
+                      setQuery(example);
+                      inputRef.current?.focus();
+                    }}
                   >
-                    {q}
+                    {example}
                   </button>
                 ))}
               </div>
@@ -120,26 +208,25 @@ export default function Recommend() {
         </div>
       </section>
 
-      {/* Results tile */}
       {(loading || results || error) && (
-        <section className="tile tile-light results-section" aria-live="polite" aria-label="Results">
+        <section
+          className="tile tile-light results-section"
+          aria-live="polite"
+          aria-label="RAG results"
+          aria-busy={loading}
+        >
           <div className="tile-inner">
-            {error && (
-              <div className="error-banner" role="alert">
-                <strong>Error:</strong> {error}
-              </div>
-            )}
+            {error && <div className="error-banner" role="alert">{error}</div>}
 
             {loading && (
-              <div className="loading-state" aria-label="Loading results">
-                <div className="loading-steps">
-                  <LoadingStep icon="🔍" label="Running hybrid retrieval (FAISS + BM25)…" />
-                  <LoadingStep icon="✦"  label="Generating AI explanations…" delay />
-                </div>
+              <div className="search-progress" role="status">
+                <SpinIcon />
+                <span>{results ? "Refreshing ranked results…" : "Searching the standards index…"}</span>
+                {results && <span className="search-progress-note">Your previous results remain visible.</span>}
               </div>
             )}
 
-            {results && !loading && (
+            {results && (
               <>
                 <div className="results-header">
                   <div>
@@ -148,23 +235,29 @@ export default function Recommend() {
                     </h2>
                     <p className="results-query">for: <em>{results.query}</em></p>
                   </div>
-                  <div className="latency-badge" aria-label="Timing breakdown">
-                    <LatencyBadge label="Retrieval" ms={results.latency.retrieval_ms} />
-                    <LatencyBadge label="AI" ms={results.latency.llm_ms} accent />
-                    <LatencyBadge label="Total" ms={results.latency.total_ms} bold />
+                  <div className="latency-badge" aria-label="Search timing">
+                    <LatencyBadge label="Hybrid search" ms={results.latency?.retrieval_ms ?? 0} />
+                    <LatencyBadge label="Total" ms={results.latency?.total_ms ?? 0} bold />
                   </div>
                 </div>
 
-                <div className="rec-results-list" role="list">
-                  {results.standards.map((s, i) => (
-                    <RecommendCard
-                      key={s.standard_id}
-                      standard={s}
-                      rank={i + 1}
-                      onOpen={() => setSelected(standardsFullRecord(s))}
-                    />
-                  ))}
-                </div>
+                {results.standards.length > 0 ? (
+                  <div className="rec-results-list" role="list">
+                    {results.standards.map((standard, index) => (
+                      <RecommendCard
+                        key={standard.standard_id}
+                        standard={standard}
+                        rank={index + 1}
+                        onOpen={() => openStandard(standard)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="results-empty">
+                    <h3>No matching standards found</h3>
+                    <p>Try a broader material, test method, property or IS number.</p>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -172,13 +265,16 @@ export default function Recommend() {
       )}
 
       {selected && (
-        <StandardModal standard={selected} onClose={() => setSelected(null)} />
+        <StandardModal
+          standard={selected}
+          loading={detailLoading}
+          loadError={detailError}
+          onClose={closeStandard}
+        />
       )}
     </main>
   );
 }
-
-// ── Sub-components ──────────────────────────────────────────────────────────
 
 function RecommendCard({ standard, rank, onOpen }) {
   return (
@@ -186,12 +282,16 @@ function RecommendCard({ standard, rank, onOpen }) {
       className="rec-card"
       role="listitem"
       onClick={onOpen}
-      onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
       tabIndex={0}
       aria-label={`Rank ${rank}: ${standard.standard_id}`}
     >
       <div className="rec-card-rank" aria-hidden="true">{rank}</div>
-
       <div className="rec-card-body">
         <div className="rec-card-meta">
           <span className="card-cat">{standard.category}</span>
@@ -200,49 +300,35 @@ function RecommendCard({ standard, rank, onOpen }) {
             <span className="rec-card-section">§ {standard.matched_section}</span>
           )}
         </div>
-
         <h3 className="rec-card-title">{standard.title}</h3>
-
-        {standard.explanation && (
-          <div className="rec-card-explanation" aria-label="AI explanation">
-            <span className="explanation-icon" aria-hidden="true">✦</span>
-            <p className="explanation-text">{standard.explanation}</p>
+        {standard.summary && (
+          <div className="rec-card-summary" aria-label="Summary from the standard">
+            <span className="summary-label">From the standard</span>
+            <p className="explanation-text">{standard.summary}</p>
           </div>
         )}
-
         {standard.keywords?.length > 0 && (
           <div className="card-keywords" aria-label="Keywords">
-            {standard.keywords.slice(0, 5).map((kw) => (
-              <span className="keyword-chip" key={kw}>{kw}</span>
+            {standard.keywords.slice(0, 5).map((keyword) => (
+              <span className="keyword-chip" key={keyword}>{keyword}</span>
             ))}
           </div>
         )}
       </div>
-
       <div className="rec-card-score" aria-label={`Relevance score ${standard.score}`}>
-        <span className="score-num">{(standard.score * 100).toFixed(0)}</span>
+        <span className="score-num">{(Number(standard.score || 0) * 100).toFixed(0)}</span>
         <span className="score-label">score</span>
       </div>
-
       <span className="rec-card-arrow" aria-hidden="true">→</span>
     </article>
   );
 }
 
-function LatencyBadge({ label, ms, accent, bold }) {
+function LatencyBadge({ label, ms, bold }) {
   return (
-    <div className={`lat-badge${accent ? " lat-badge--accent" : ""}${bold ? " lat-badge--bold" : ""}`}>
-      <span className="lat-ms">{ms}ms</span>
+    <div className={`lat-badge${bold ? " lat-badge--bold" : ""}`}>
+      <span className="lat-ms">{Math.round(Number(ms) || 0)}ms</span>
       <span className="lat-label">{label}</span>
-    </div>
-  );
-}
-
-function LoadingStep({ icon, label, delay }) {
-  return (
-    <div className={`loading-step${delay ? " loading-step--delay" : ""}`}>
-      <span className="loading-step-icon" aria-hidden="true">{icon}</span>
-      <span>{label}</span>
     </div>
   );
 }
@@ -258,16 +344,4 @@ function SearchIcon() {
 
 function SpinIcon() {
   return <span className="spin-icon" aria-hidden="true">⟳</span>;
-}
-
-// Merge recommendation result with full standard record for the modal
-function standardsFullRecord(s) {
-  return {
-    standard_id:  s.standard_id,
-    title:        s.title,
-    category:     s.category,
-    summary:      s.explanation || "",
-    keywords:     s.keywords || [],
-    key_sections: {},
-  };
 }

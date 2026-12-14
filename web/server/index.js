@@ -5,7 +5,8 @@ const cors    = require("cors");
 const path    = require("path");
 const fs      = require("fs");
 
-const { generateExplanation, answerQuestion, rewriteQuery } = require("./services/llmService");
+const { answerQuestion, rewriteQuery } = require("./services/llmService");
+const { buildRecommendationResults } = require("./utils/recommendationResults");
 const { retrieve } = require("./services/retrieverService");
 const { validateRecommendationInput } = require("./utils/requestValidation");
 
@@ -168,83 +169,61 @@ app.get("/api/stats", (req, res) => {
 /**
  * Input:  { query: string, top_n?: number, rewrite?: boolean }
  * Flow:
- *   1. Optionally rewrite query with LLM (parallel, non-blocking on failure)
- *   2. Call Python inference.py via bridge (retrieval logic untouched)
- *   3. Enrich each result with LLM explanation (Promise.allSettled — no blocking)
- *   4. Return standards + explanations + timing breakdown
+ *   1. Optionally refine the query with Groq when explicitly requested.
+ *   2. Run hybrid FAISS + BM25 retrieval through the persistent Python bridge.
+ *   3. Attach stored standard metadata without additional LLM calls.
+ *   4. Return ranked source standards and retrieval timing.
  *
- * Output: { standards, latency: { retrieval_ms, llm_ms, total_ms } }
+ * Grounded LLM answers are handled separately by /api/ask and /api/chat.
+ * Output: { standards, latency: { retrieval_ms, python_ms, total_ms } }
  */
 app.post("/api/recommend", async (req, res) => {
   const validation = validateRecommendationInput(req.body);
   if (validation.error) return res.status(400).json({ error: validation.error });
   const { query, top_n, rewrite } = validation.value;
+  const startedAt = Date.now();
 
-  const t0 = Date.now();
-
-  // Step 1 — Optional query rewrite (fires concurrently, falls back silently)
+  // Rewriting is opt-in. The default path performs retrieval only and never
+  // waits for per-result LLM explanations.
   let effectiveQuery = query.trim();
   if (rewrite && process.env.GROQ_API_KEY) {
-    effectiveQuery = await rewriteQuery(query.trim()); // never throws
+    effectiveQuery = await rewriteQuery(effectiveQuery);
   }
 
-  // Step 2 — Python retrieval (inference.py untouched)
+  const retrievalStartedAt = Date.now();
   let retrievalResult;
-  const tRetStart = Date.now();
   try {
-    retrievalResult = await retrieve(effectiveQuery, Math.min(top_n, 10));
+    retrievalResult = await retrieve(effectiveQuery, top_n);
   } catch (err) {
     console.error("[recommend] Retrieval error:", err.message);
     return res.status(502).json({ error: "Retrieval service unavailable. Please try again." });
   }
-  const retrievalMs = Date.now() - tRetStart;
 
-  const { results: retrieved, latency_seconds: pyLatency } = retrievalResult;
-
-  // Step 3 — LLM explanations fired in parallel (allSettled — never blocks on failure)
-  const tLlmStart = Date.now();
-  const explanationJobs = retrieved.map((r) => {
-    const std = standardsById[r.standard_id];
-    if (!std) return Promise.resolve({ status: "fulfilled", value: r.title });
-    return generateExplanation(std).then(
-      (exp) => ({ status: "fulfilled",  value: exp }),
-      ()    => ({ status: "rejected",   value: std.summary || std.title || "" }),
-    );
-  });
-  const explanations = await Promise.all(explanationJobs);
-  const llmMs = Date.now() - tLlmStart;
-
-  // Step 4 — Assemble response
-  const standardsOut = retrieved.map((r, i) => {
-    const std = standardsById[r.standard_id] || {};
-    return {
-      standard_id:     r.standard_id,
-      title:           r.title,
-      category:        r.category,
-      matched_section: r.matched_section,
-      score:           r.score,
-      explanation:     explanations[i].value,
-      keywords:        std.keywords || [],
-    };
-  });
-
-  const totalMs = Date.now() - t0;
+  const retrievalMs = Date.now() - retrievalStartedAt;
+  const pythonMs = Math.round((retrievalResult.latency_seconds || 0) * 1000);
+  const standardsOut = buildRecommendationResults(
+    retrievalResult.results,
+    standardsById
+  );
+  const totalMs = Date.now() - startedAt;
 
   log("POST /api/recommend", {
     query: effectiveQuery,
-    results: retrieved.length,
+    results: standardsOut.length,
     retrieval_ms: retrievalMs,
-    llm_ms: llmMs,
+    python_ms: pythonMs,
+    llm_ms: 0,
     total_ms: totalMs,
   });
 
   res.json({
-    query:     effectiveQuery,
+    query: effectiveQuery,
     standards: standardsOut,
     latency: {
       retrieval_ms: retrievalMs,
-      llm_ms:       llmMs,
-      total_ms:     totalMs,
+      python_ms: pythonMs,
+      llm_ms: 0,
+      total_ms: totalMs,
     },
   });
 });

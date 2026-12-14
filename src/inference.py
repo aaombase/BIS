@@ -30,6 +30,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from retrieval_cache import LRUCache
+
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -166,8 +168,24 @@ class RetrievalIndex:
 class Retriever:
     def __init__(self, index: RetrievalIndex) -> None:
         self.idx = index
+        # The loaded corpus is immutable for this process lifetime. Cache the
+        # most recent query/top_n pairs to skip embedding, FAISS and BM25 work
+        # for repeat searches without allowing memory to grow unbounded.
+        self._result_cache = LRUCache(max_size=256)
 
-    def retrieve(self, query: str, top_n: int = _TOP_N_FINAL) -> list[dict]:
+    def retrieve(self, query: str, top_n: int = _TOP_N_FINAL) -> tuple[list[dict], float]:
+        normalized_query = query.strip()
+        cache_key = (normalized_query.casefold(), top_n)
+        cached = self._result_cache.get(cache_key)
+        if cached is not None:
+            # Return fresh dictionaries so callers cannot mutate cached entries.
+            return [dict(result) for result in cached], 0.0
+
+        results, latency = self._retrieve_uncached(normalized_query, top_n)
+        self._result_cache.put(cache_key, tuple(results))
+        return results, latency
+
+    def _retrieve_uncached(self, query: str, top_n: int = _TOP_N_FINAL) -> tuple[list[dict], float]:
         t0 = time.perf_counter()
 
         query_tokens = _tokenize(query)
