@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { fetchStandard, recommend } from "../api/standards";
 import StandardModal from "../components/StandardModal";
 import "./Recommend.css";
@@ -11,7 +12,9 @@ const EXAMPLE_QUERIES = [
 ];
 
 export default function Recommend() {
-  const [query, setQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = useRef(searchParams.get("q") || "");
+  const [query, setQuery] = useState(initialQuery.current);
   const [rewrite, setRewrite] = useState(false);
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -60,6 +63,13 @@ export default function Recommend() {
   };
 
   const cancelSearch = () => searchController.current?.abort();
+
+  useEffect(() => {
+    const initial = initialQuery.current.trim();
+    if (!initial) return;
+    initialQuery.current = "";
+    void runSearch(initial, false);
+  }, [runSearch]);
 
   const openStandard = async (standard) => {
     detailController.current?.abort();

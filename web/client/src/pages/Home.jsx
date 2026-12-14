@@ -16,8 +16,9 @@ export default function Home() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (query.trim()) navigate(`/standards?q=${encodeURIComponent(query.trim())}`);
-    else navigate("/standards");
+    const cleanQuery = query.trim();
+    if (cleanQuery) navigate(`/recommend?q=${encodeURIComponent(cleanQuery)}`);
+    else navigate("/recommend");
   };
 
   return (
@@ -31,7 +32,7 @@ export default function Home() {
           </h1>
           <p className="lead">
             Indian Standards across 25 material categories —<br className="desktop-only" />
-            searchable, categorised, and ready to reference.
+            searchable, categorised, and ready to explore with hybrid RAG.
           </p>
 
           <form className="hero-search-form" onSubmit={handleSearch} role="search">
