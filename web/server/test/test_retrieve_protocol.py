@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from retrieve import handle_request
+from bridge.retrieve import handle_request
 
 
 class FakeRetriever:
