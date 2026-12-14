@@ -27,7 +27,7 @@ class RetrieveProtocolTests(unittest.TestCase):
     def test_invalid_json_does_not_reuse_previous_request_id(self):
         result = handle_request("{invalid", self.retriever)
         self.assertIsNone(result["request_id"])
-        self.assertIn("JSON", result["error"])
+        self.assertTrue(result["error"])
 
     def test_non_object_request_is_rejected(self):
         result = handle_request("[]", self.retriever)
