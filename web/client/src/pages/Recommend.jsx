@@ -31,9 +31,8 @@ export default function Recommend() {
     detailController.current?.abort();
   }, []);
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    const cleanQuery = query.trim();
+  const runSearch = useCallback(async (value, rewriteEnabled = rewrite) => {
+    const cleanQuery = value.trim();
     if (!cleanQuery) return;
 
     searchController.current?.abort();
@@ -46,10 +45,13 @@ export default function Recommend() {
       const data = await recommend({
         query: cleanQuery,
         top_n: 5,
-        rewrite,
+        rewrite: rewriteEnabled,
         signal: controller.signal,
       });
-      if (!controller.signal.aborted) setResults(data);
+      if (!controller.signal.aborted) {
+        setResults(data);
+        setSearchParams({ q: cleanQuery }, { replace: true });
+      }
     } catch (requestError) {
       if (requestError.name !== "AbortError") {
         setError(requestError.message || "Search failed. Please try again.");
@@ -60,6 +62,11 @@ export default function Recommend() {
         setLoading(false);
       }
     }
+  }, [rewrite, setSearchParams]);
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    void runSearch(query);
   };
 
   const cancelSearch = () => searchController.current?.abort();
@@ -140,6 +147,7 @@ export default function Recommend() {
                     setQuery("");
                     setResults(null);
                     setError(null);
+                    setSearchParams({}, { replace: true });
                     inputRef.current?.focus();
                   }}
                   aria-label="Clear search"
