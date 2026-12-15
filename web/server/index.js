@@ -9,6 +9,7 @@ const { answerQuestion, rewriteQuery } = require("./services/llmService");
 const { buildRecommendationResults } = require("./utils/recommendationResults");
 const { retrieve } = require("./services/retrieverService");
 const { validateRecommendationInput } = require("./utils/requestValidation");
+const { validateCatalogueQuery } = require("./utils/catalogueQuery");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -117,26 +118,30 @@ function bestChunk(standardId, question) {
 
 // ── GET /api/standards ──────────────────────────────────────────────────────
 app.get("/api/standards", (req, res) => {
-  const { q = "", category = "", page = "1", limit = "20" } = req.query;
-  const pageNum  = Math.max(1, parseInt(page));
-  const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+  const validation = validateCatalogueQuery(req.query);
+  if (validation.error) return res.status(400).json({ error: validation.error });
 
+  const { q, category, page, limit } = validation.value;
   let results = standards;
-  if (category) results = results.filter((s) => s.category === category);
+  if (category) results = results.filter((standard) => standard.category === category);
 
-  if (q.trim()) {
+  if (q) {
     results = results
-      .map((s) => ({ s, score: scoreStandard(s, q.trim()) }))
+      .map((standard) => ({ standard, score: scoreStandard(standard, q) }))
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score)
-      .map(({ s }) => s);
+      .map(({ standard }) => standard);
   }
 
-  const total      = results.length;
-  const totalPages = Math.ceil(total / limitNum);
-  const paginated  = results.slice((pageNum - 1) * limitNum, pageNum * limitNum);
+  const total = results.length;
+  const totalPages = Math.ceil(total / limit);
+  const start = (page - 1) * limit;
+  const paginated = results.slice(start, start + limit);
 
-  res.json({ data: paginated, meta: { total, page: pageNum, limit: limitNum, totalPages } });
+  res.json({
+    data: paginated,
+    meta: { total, page, limit, totalPages },
+  });
 });
 
 // ── GET /api/standards/:id ──────────────────────────────────────────────────
