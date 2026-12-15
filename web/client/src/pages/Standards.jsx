@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchStandards, fetchCategories } from "../api/standards";
 import { useDebounce } from "../hooks/useDebounce";
@@ -21,6 +21,7 @@ export default function Standards() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
+  const requestController = useRef(null);
 
   const debouncedQuery = useDebounce(query, 300);
 
@@ -29,18 +30,32 @@ export default function Standards() {
   }, []);
 
   const load = useCallback(async (q, cat, pg) => {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchStandards({ q, category: cat, page: pg, limit: PAGE_SIZE });
-      setResults(data.data);
-      setMeta(data.meta);
-    } catch {
-      setError("Could not load standards. Is the server running?");
+      const data = await fetchStandards({
+        q, category: cat, page: pg, limit: PAGE_SIZE, signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setResults(data.data);
+        setMeta(data.meta);
+      }
+    } catch (requestError) {
+      if (requestError.name !== "AbortError" && !controller.signal.aborted) {
+        setError("Could not load standards. Is the server running?");
+      }
     } finally {
-      setLoading(false);
+      if (requestController.current === controller) {
+        requestController.current = null;
+        setLoading(false);
+      }
     }
   }, []);
+
+  useEffect(() => () => requestController.current?.abort(), []);
 
   useEffect(() => {
     setPage(1);
