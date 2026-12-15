@@ -7,7 +7,7 @@ const MAX_LIMIT = 100;
 
 function parsePositiveInteger(value, fallback, maximum, field) {
   if (value === undefined || value === "") return { value: fallback };
-  if (typeof value !== "string" || !/^[1-9]\\d*$/.test(value)) {
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
     return { error: `${field} must be a positive integer.` };
   }
   const parsed = Number(value);
