@@ -20,7 +20,8 @@ export default function Standards() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [selected, setSelected] = useState(null);\n  const requestController = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const requestController = useRef(null);
 
   const debouncedQuery = useDebounce(query, 300);
 

@@ -54,3 +54,9 @@ The command runs Node's built-in test runner and Python's unittest discovery for
 ## Python dependencies
 
 See [requirements.txt](requirements.txt). The embedding model is `all-MiniLM-L6-v2`; FAISS and BM25 indexes are loaded or built by the Python retrieval process.
+
+
+## Catalogue query validation
+
+`GET /api/standards` accepts optional `q`, `category`, `page` and `limit` query parameters. The API trims text filters, caps search text at 200 characters, category at 100 characters, page at 1,000,000 and page size at 100. Pagination values must be positive decimal integers; malformed values return HTTP 400 instead of producing empty or inconsistent slices. Defaults are page 1 and limit 20.
+

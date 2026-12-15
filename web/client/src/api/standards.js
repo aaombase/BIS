@@ -34,9 +34,9 @@ async function safeFetch(url, options = {}) {
   return data;
 }
 
-export async function fetchStandards({ q = "", category = "", page = 1, limit = 18 } = {}) {
+export async function fetchStandards({ q = "", category = "", page = 1, limit = 18, signal } = {}) {
   const params = new URLSearchParams({ q, category, page, limit });
-  return safeFetch(`${BASE}/standards?${params}`);
+  return safeFetch(`${BASE}/standards?${params}`, { signal });
 }
 
 export async function fetchStandard(id, { signal } = {}) {
