@@ -34,3 +34,8 @@ npm run build
 ## Configuration
 
 The API base path is `/api`. For local development, `vite.config.js` proxies that path to the Express server. The Groq API key belongs only in the backend environment file; it is never configured in the browser client.
+
+
+## Tests
+
+Run the client-side utility tests with `npm test`. Catalogue URL-state parsing and serialization are covered without a browser runtime.
