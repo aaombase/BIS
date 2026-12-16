@@ -1,6 +1,6 @@
 export function readCatalogueLocation(searchParams) {
   const rawPage = searchParams.get("page");
-  const parsedPage = rawPage && /^[1-9]\\d*$/.test(rawPage) ? Number(rawPage) : 1;
+  const parsedPage = rawPage && /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1;
 
   return {
     q: searchParams.get("q") || "",
