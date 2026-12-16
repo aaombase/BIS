@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchStandards, fetchCategories } from "../api/standards";
 import { useDebounce } from "../hooks/useDebounce";
+import { buildCatalogueSearchParams, readCatalogueLocation } from "../utils/catalogueUrlState";
 import StandardCard from "../components/StandardCard";
 import StandardModal from "../components/StandardModal";
 import "./Standards.css";
@@ -11,9 +12,10 @@ const PAGE_SIZE = 18;
 export default function Standards() {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [query, setQuery] = useState(searchParams.get("q") || "");
-  const [category, setCategory] = useState(searchParams.get("category") || "");
-  const [page, setPage] = useState(1);
+  const initialLocation = readCatalogueLocation(searchParams);
+  const [query, setQuery] = useState(initialLocation.q);
+  const [category, setCategory] = useState(initialLocation.category);
+  const [page, setPage] = useState(initialLocation.page);
 
   const [results, setResults] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -22,6 +24,7 @@ export default function Standards() {
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
   const requestController = useRef(null);
+  const hasSyncedFilters = useRef(false);
 
   const debouncedQuery = useDebounce(query, 300);
 
@@ -58,17 +61,29 @@ export default function Standards() {
   useEffect(() => () => requestController.current?.abort(), []);
 
   useEffect(() => {
-    setPage(1);
-    const params = {};
-    if (debouncedQuery) params.q = debouncedQuery;
-    if (category) params.category = category;
+    const location = readCatalogueLocation(searchParams);
+    setQuery(location.q);
+    setCategory(location.category);
+    setPage(location.page);
+  }, [searchParams]);
+
+  useEffect(() => {
+    load(debouncedQuery, category, page);
+  }, [debouncedQuery, category, page, load]);
+
+  useEffect(() => {
+    if (!hasSyncedFilters.current) {
+      hasSyncedFilters.current = true;
+      return;
+    }
+    const params = buildCatalogueSearchParams({ q: debouncedQuery, category, page: 1 });
     setSearchParams(params, { replace: true });
-    load(debouncedQuery, category, 1);
-  }, [debouncedQuery, category, load, setSearchParams]);
+  }, [debouncedQuery, category, setSearchParams]);
 
   const handlePageChange = (pg) => {
+    const params = buildCatalogueSearchParams({ q: debouncedQuery, category, page: pg });
+    setSearchParams(params);
     setPage(pg);
-    load(debouncedQuery, category, pg);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -90,7 +105,7 @@ export default function Standards() {
                 className="search-input"
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setPage(1); }}
                 placeholder="e.g. Ordinary Portland Cement, IS 269, aggregates…"
                 aria-label="Search standards"
               />
@@ -98,7 +113,7 @@ export default function Standards() {
                 <button
                   className="search-clear"
                   type="button"
-                  onClick={() => setQuery("")}
+                  onClick={() => { setQuery(""); setPage(1); }}
                   aria-label="Clear search"
                 >
                   ✕
@@ -109,7 +124,7 @@ export default function Standards() {
               <select
                 className="category-filter"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => { setCategory(e.target.value); setPage(1); }}
                 aria-label="Filter by category"
               >
                 <option value="">All Categories</option>
