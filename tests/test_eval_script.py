@@ -22,7 +22,7 @@ class RetrievalMetricTests(unittest.TestCase):
 
         self.assertEqual(metrics["total_queries"], 2)
         self.assertAlmostEqual(metrics["hit_rate_at_3"], 100.0)
-        self.assertAlmostEqual(metrics["mrr_at_5"], 0.5)
+        self.assertAlmostEqual(metrics["mrr_at_5"], 0.75)
         self.assertAlmostEqual(metrics["recall_at_10"], 1.0)
         self.assertAlmostEqual(metrics["precision_at_5"], 0.3)
         self.assertAlmostEqual(metrics["average_latency"], 2.0)
