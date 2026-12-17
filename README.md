@@ -150,6 +150,16 @@ python src/inference.py --input data/processed/public_test_set.json \
 python scripts/eval_script.py --results data/processed/retrieval_results.json
 ```
 
+The evaluator reports:
+
+- **Hit Rate @3** — percentage of queries with at least one expected standard in the first three results.
+- **MRR @5** — mean reciprocal rank of the first expected standard within the first five results.
+- **Recall @10** — fraction of expected standards retrieved within the first ten results.
+- **Precision @5** — fraction of the first five result slots containing an expected standard.
+- **Average latency** — mean `latency_seconds` across the evaluated queries.
+
+Each evaluation record must provide a non-empty `expected_standards` array and a `retrieved_standards` array. Missing latency defaults to zero; invalid or negative latency values are rejected.
+
 Backend checks:
 
 ```bash
