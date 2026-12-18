@@ -2,12 +2,16 @@
 
 import argparse
 import json
+import math
+import re
 import sys
 
 
 def normalize_std(std_string):
-    """Normalize a standard identifier for exact retrieval-metric matching."""
-    return str(std_string).replace(" ", "").lower()
+    """Normalize a non-empty standard identifier for exact matching."""
+    if not isinstance(std_string, str) or not std_string.strip():
+        raise ValueError("Standard identifiers must be non-empty strings.")
+    return re.sub(r"\s+", "", std_string).casefold()
 
 
 def calculate_metrics(data):
@@ -35,7 +39,6 @@ def calculate_metrics(data):
 
         expected = {normalize_std(value) for value in expected_values}
         retrieved = [normalize_std(value) for value in retrieved_values]
-        relevant = [value for value in retrieved if value in expected]
         top_3 = retrieved[:3]
         top_5 = retrieved[:5]
         top_10 = retrieved[:10]
@@ -54,8 +57,15 @@ def calculate_metrics(data):
         precision_at_5_sum += len(set(top_5) & expected) / 5
 
         latency = item.get("latency_seconds", 0.0)
-        if isinstance(latency, bool) or not isinstance(latency, (int, float)) or latency < 0:
-            raise ValueError(f"latency_seconds at index {index} must be a non-negative number.")
+        if (
+            isinstance(latency, bool)
+            or not isinstance(latency, (int, float))
+            or not math.isfinite(latency)
+            or latency < 0
+        ):
+            raise ValueError(
+                f"latency_seconds at index {index} must be a finite non-negative number."
+            )
         total_latency += latency
 
     count = len(data)
