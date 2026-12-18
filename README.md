@@ -220,3 +220,7 @@ See [PROJECT_STATE.md](PROJECT_STATE.md) for the parser's known limitations, dat
 ## License and source material
 
 No separate software license is currently declared in the repository. Check the rights and terms that apply to the source BIS publication and dataset before redistribution or commercial use.
+
+### Evaluation input validation
+
+The evaluator requires each record to contain non-empty string standard identifiers in `expected_standards` and string identifiers in `retrieved_standards`. Identifier comparison ignores case and all whitespace. `latency_seconds` must be a finite, non-negative number (or may be omitted to default to zero); booleans, NaN and infinity are rejected.
