@@ -340,18 +340,30 @@ def _format_result(
     return output
 
 
+def _positive_top_k(value: str) -> int:
+    """Parse a bounded result count for retrieval and evaluation."""
+    try:
+        top_k = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("top-k must be an integer.") from error
+    if not 1 <= top_k <= 20:
+        raise argparse.ArgumentTypeError("top-k must be between 1 and 20.")
+    return top_k
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="BIS SP-21 Hybrid Retrieval")
     parser.add_argument("--build", action="store_true", help="Force rebuild of FAISS index")
     parser.add_argument("--query", type=str, help="Single query string")
     parser.add_argument("--input", type=str, help="JSON file with list of {id, query, expected_standards} objects")
     parser.add_argument("--output", type=str, help="Write JSON results to this file")
+    parser.add_argument("--top-k", type=_positive_top_k, default=_TOP_N_FINAL, help="Number of unique standards to retrieve (1-20; default: 5)")
     args = parser.parse_args()
 
     index, retriever = load_or_build(force_rebuild=args.build)
 
     if args.query:
-        results, latency = retriever.retrieve(args.query)
+        results, latency = retriever.retrieve(args.query, top_n=args.top_k)
         out = _format_result("Q0", args.query, results, latency)
         print("\n" + "=" * 60)
         print(f"Query : {args.query}")
@@ -373,7 +385,7 @@ def main() -> None:
         for q in queries:
             qid = q.get("id", "?")
             qtext = q.get("query", "")
-            results, latency = retriever.retrieve(qtext)
+            results, latency = retriever.retrieve(qtext, top_n=args.top_k)
             latencies.append(latency)
             out = _format_result(qid, qtext, results, latency, q.get("expected_standards"))
             all_results.append(out)
