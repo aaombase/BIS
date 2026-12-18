@@ -19,7 +19,6 @@ class RetrievalMetricTests(unittest.TestCase):
                 "latency_seconds": 3.0,
             },
         ])
-
         self.assertEqual(metrics["total_queries"], 2)
         self.assertAlmostEqual(metrics["hit_rate_at_3"], 100.0)
         self.assertAlmostEqual(metrics["mrr_at_5"], 0.75)
@@ -34,6 +33,20 @@ class RetrievalMetricTests(unittest.TestCase):
         }])
         self.assertEqual(metrics["hit_rate_at_3"], 100.0)
         self.assertEqual(metrics["recall_at_10"], 1.0)
+
+    def test_normalizes_all_whitespace_and_rejects_non_string_ids(self):
+        metrics = calculate_metrics([{
+            "expected_standards": ["IS\t269:\n1989"],
+            "retrieved_standards": ["is269:1989"],
+        }])
+        self.assertEqual(metrics["recall_at_10"], 1.0)
+        for invalid in (None, "", "   ", 269):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "non-empty strings"):
+                    calculate_metrics([{
+                        "expected_standards": [invalid],
+                        "retrieved_standards": [],
+                    }])
 
     def test_rejects_empty_evaluation_set(self):
         with self.assertRaisesRegex(ValueError, "No queries"):
