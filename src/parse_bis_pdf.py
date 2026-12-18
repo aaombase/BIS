@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 # Header pattern: "1.10\nSP  21 : 2005" that appears on every page
 PAGE_HEADER_RE = re.compile(
-    r"^\s*\d+\.\d+\s*\nSP\s+21\s*:?\s*200[0-9]\s*\n?", re.MULTILINE
+    r"^\s*\d+\.\d+\s*\nSP\s+21\s*:?\s*\d{4}\s*\n?", re.MULTILINE
 )
 # Trailing footer "For detailed information, refer to IS XXXX..."
 FOOTER_RE = re.compile(

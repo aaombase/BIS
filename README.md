@@ -150,6 +150,19 @@ python src/inference.py --input data/processed/public_test_set.json \
 python scripts/eval_script.py --results data/processed/retrieval_results.json
 ```
 
+
+Use `--top-k 10` when calculating Recall@10; the default retrieval count is five. Batch output carries each query's `expected_standards` into the results file so the evaluator can score the same run without manually joining files.
+
+The evaluator reports:
+
+- **Hit Rate @3** — percentage of queries with at least one expected standard in the first three results.
+- **MRR @5** — mean reciprocal rank of the first expected standard within the first five results.
+- **Recall @10** — fraction of expected standards retrieved within the first ten results.
+- **Precision @5** — fraction of the first five result slots containing an expected standard.
+- **Average latency** — mean `latency_seconds` across the evaluated queries.
+
+Each evaluation record must provide a non-empty `expected_standards` array and a `retrieved_standards` array. Missing latency defaults to zero; invalid or negative latency values are rejected.
+
 Backend checks:
 
 ```bash
@@ -210,3 +223,7 @@ See [PROJECT_STATE.md](PROJECT_STATE.md) for the parser's known limitations, dat
 ## License and source material
 
 No separate software license is currently declared in the repository. Check the rights and terms that apply to the source BIS publication and dataset before redistribution or commercial use.
+
+### Evaluation input validation
+
+The evaluator requires each record to contain non-empty string standard identifiers in `expected_standards` and string identifiers in `retrieved_standards`. Identifier comparison ignores case and all whitespace. `latency_seconds` must be a finite, non-negative number (or may be omitted to default to zero); booleans, NaN and infinity are rejected.
