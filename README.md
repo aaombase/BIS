@@ -150,6 +150,9 @@ python src/inference.py --input data/processed/public_test_set.json \
 python scripts/eval_script.py --results data/processed/retrieval_results.json
 ```
 
+
+Use `--top-k 10` when calculating Recall@10; the default retrieval count is five. Batch output carries each query's `expected_standards` into the results file so the evaluator can score the same run without manually joining files.
+
 The evaluator reports:
 
 - **Hit Rate @3** — percentage of queries with at least one expected standard in the first three results.
