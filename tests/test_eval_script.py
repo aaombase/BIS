@@ -48,6 +48,16 @@ class RetrievalMetricTests(unittest.TestCase):
                         "retrieved_standards": [],
                     }])
 
+    def test_rejects_non_finite_and_negative_latency(self):
+        for latency in (-0.1, float("nan"), float("inf"), float("-inf"), True):
+            with self.subTest(latency=latency):
+                with self.assertRaisesRegex(ValueError, "finite non-negative"):
+                    calculate_metrics([{
+                        "expected_standards": ["IS 269: 1989"],
+                        "retrieved_standards": [],
+                        "latency_seconds": latency,
+                    }])
+
     def test_rejects_empty_evaluation_set(self):
         with self.assertRaisesRegex(ValueError, "No queries"):
             calculate_metrics([])
