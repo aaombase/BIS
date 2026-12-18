@@ -321,21 +321,30 @@ def load_or_build(force_rebuild: bool = False) -> tuple[RetrievalIndex, Retrieve
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
-def _format_result(query_id: str, query: str, results: list[dict], latency: float) -> dict:
-    return {
+def _format_result(
+    query_id: str,
+    query: str,
+    results: list[dict],
+    latency: float,
+    expected_standards: list[str] | None = None,
+) -> dict:
+    output = {
         "id": query_id,
         "query": query,
         "retrieved_standards": [r["standard_id"] for r in results],
         "details": results,
         "latency_seconds": round(latency, 4),
     }
+    if expected_standards is not None:
+        output["expected_standards"] = expected_standards
+    return output
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="BIS SP-21 Hybrid Retrieval")
     parser.add_argument("--build", action="store_true", help="Force rebuild of FAISS index")
     parser.add_argument("--query", type=str, help="Single query string")
-    parser.add_argument("--input", type=str, help="JSON file with list of {id, query} objects")
+    parser.add_argument("--input", type=str, help="JSON file with list of {id, query, expected_standards} objects")
     parser.add_argument("--output", type=str, help="Write JSON results to this file")
     args = parser.parse_args()
 
@@ -366,7 +375,7 @@ def main() -> None:
             qtext = q.get("query", "")
             results, latency = retriever.retrieve(qtext)
             latencies.append(latency)
-            out = _format_result(qid, qtext, results, latency)
+            out = _format_result(qid, qtext, results, latency, q.get("expected_standards"))
             all_results.append(out)
             expected = q.get("expected_standards", [])
             hit = any(r["standard_id"] in expected for r in results)
