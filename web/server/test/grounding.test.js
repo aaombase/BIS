@@ -14,7 +14,7 @@ test("selects the chunk with the strongest question-term overlap", () => {
 });
 
 test("returns null rather than an unrelated first chunk when there is no overlap", () => {
-  assert.equal(selectBestChunk(chunks, "requirements for ceramic roof tiles").chunk_id, "a");
+  assert.equal(selectBestChunk(chunks, "ceramic roof tiles"), null);
 });
 
 test("returns null for empty or unusable questions", () => {
