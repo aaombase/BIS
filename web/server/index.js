@@ -10,6 +10,7 @@ const { buildRecommendationResults } = require("./utils/recommendationResults");
 const { retrieve } = require("./services/retrieverService");
 const { validateRecommendationInput } = require("./utils/requestValidation");
 const { validateCatalogueQuery } = require("./utils/catalogueQuery");
+const { selectBestChunk } = require("./utils/grounding");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -92,24 +93,6 @@ function scoreStandard(standard, query) {
     if (catNorm.includes(tok))     s += 2;
   }
   return s;
-}
-
-// ── Best chunk selector ─────────────────────────────────────────────────────
-
-function bestChunk(standardId, question) {
-  const stdChunks = chunksByStd[standardId] || [];
-  if (!stdChunks.length) return null;
-
-  const qTokens = normalize(question).split(" ").filter((t) => t.length > 2);
-  let best = stdChunks[0];
-  let bestScore = 0;
-
-  for (const c of stdChunks) {
-    const textNorm = normalize(c.text);
-    const score = qTokens.reduce((acc, t) => acc + (textNorm.includes(t) ? 1 : 0), 0);
-    if (score > bestScore) { bestScore = score; best = c; }
-  }
-  return best;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -258,7 +241,7 @@ app.post("/api/ask", async (req, res) => {
 
   const t0 = Date.now();
 
-  const chunk = bestChunk(standard_id, question);
+  const chunk = selectBestChunk(chunksByStd[standard_id] || [], question);
   if (!chunk) {
     return res.status(404).json({ error: "No content found for this standard." });
   }
@@ -305,22 +288,26 @@ app.post("/api/chat", async (req, res) => {
     return res.status(400).json({ error: "question must be 500 characters or fewer." });
   }
 
-  const std = standard_id ? standardsById[standard_id] : null;
-  let chunkText = "";
-
-  if (std) {
-    const chunk = bestChunk(standard_id, question);
-    chunkText = chunk ? chunk.text : "";
-
-    // Augment chunk with structured sections for richer context
-    const sections = Object.entries(std.key_sections || {})
-      .map(([n, t]) => `${n}: ${t}`)
-      .join("\n");
-    if (sections) chunkText = `${chunkText}\n\n${sections}`.trim();
+  if (typeof standard_id !== "string" || !standard_id.trim()) {
+    return res.status(400).json({ error: "standard_id is required." });
   }
 
+  const std = standardsById[standard_id];
+  if (!std) return res.status(404).json({ error: "Standard not found." });
+
+  const chunk = selectBestChunk(chunksByStd[standard_id] || [], question);
+  if (!chunk) {
+    return res.status(404).json({ error: "No relevant standard content found for this question." });
+  }
+
+  // Augment the relevant chunk with structured sections for richer context.
+  const sections = Object.entries(std.key_sections || {})
+    .map(([name, sectionText]) => name + ": " + sectionText)
+    .join("\n");
+  const chunkText = [chunk.text, sections].filter(Boolean).join("\n\n");
+
   const t0 = Date.now();
-  const answer = await answerQuestion(question.trim(), chunkText || "Context not available.");
+  const answer = await answerQuestion(question.trim(), chunkText);
   const totalMs = Date.now() - t0;
 
   log("POST /api/chat", { standard_id, llm_ms: totalMs });
