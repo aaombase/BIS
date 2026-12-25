@@ -60,3 +60,6 @@ See [requirements.txt](requirements.txt). The embedding model is `all-MiniLM-L6-
 
 `GET /api/standards` accepts optional `q`, `category`, `page` and `limit` query parameters. The API trims text filters, caps search text at 200 characters, category at 100 characters, page at 1,000,000 and page size at 100. Pagination values must be positive decimal integers; malformed values return HTTP 400 instead of producing empty or inconsistent slices. Defaults are page 1 and limit 20.
 
+## Grounded question-answering behavior
+
+Both `POST /api/ask` and `POST /api/chat` require a valid `standard_id`. The server selects a source chunk using question-term overlap within that standard. If the standard does not exist or no chunk is relevant to the question, the API returns HTTP 404 rather than passing an unrelated first chunk (or empty context) to the language model. This is a lexical relevance guard, not a semantic entailment guarantee; users should still verify the cited standard text.
